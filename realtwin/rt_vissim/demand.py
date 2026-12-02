@@ -33,6 +33,7 @@ The method matches SUMO's:
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 
@@ -54,10 +55,22 @@ DIRECTION_ALIASES = {"Northbound": "NB", "Southbound": "SB",
 _TIME_RE = re.compile(r"^\d{1,2}:\d{2}$")
 
 
-def time_to_seconds(time_str: str) -> int:
-    """Convert a ``"HH:MM"`` clock time to seconds after midnight."""
-    hour, minute = (int(x) for x in str(time_str).split(":"))
-    return hour * 3600 + minute * 60
+def time_to_seconds(clock: str | int) -> int:
+    """Convert HH:MM[:SS] or whole seconds to seconds after midnight."""
+    text = str(clock)
+    if ":" in text:
+        parts = [int(part) for part in text.split(":")]
+        if len(parts) not in (2, 3) or not 0 <= parts[1] < 60:
+            raise ValueError(f"Invalid clock time: {text!r}")
+        seconds = parts[2] if len(parts) == 3 else 0
+        if not 0 <= seconds < 60:
+            raise ValueError(f"Invalid clock time: {text!r}")
+        value = parts[0] * 3600 + parts[1] * 60 + seconds
+    else:
+        value = float(text)
+    if not math.isfinite(value) or int(value) != value or not 0 <= value <= 86400:
+        raise ValueError(f"Time must be whole seconds between 0 and 86400: {text!r}")
+    return int(value)
 
 
 # ---------------------------------------------------------------------- #
@@ -168,6 +181,21 @@ def build_turn_counts(matchup, traffic_dir: str | Path) -> pd.DataFrame:
     return merged.reset_index(drop=True)
 
 
+def incomplete_count_movements(
+    counts: pd.DataFrame, start: int, end: int,
+) -> list[tuple[int, int]]:
+    """Find observed movements whose intervals do not cover the full window."""
+    missing = []
+    for movement, observations in counts.groupby(["FromLinkNo_Vissim", "ToLinkNo_Vissim"]):
+        intervals = (observations[["IntervalStart", "IntervalEnd"]].drop_duplicates()
+                     .sort_values("IntervalStart"))
+        starts, ends = intervals.IntervalStart.tolist(), intervals.IntervalEnd.tolist()
+        if (starts[0] != start or ends[-1] != end or starts[1:] != ends[:-1]
+                or any(last <= first for first, last in zip(starts, ends))):
+            missing.append(movement)
+    return missing
+
+
 # ---------------------------------------------------------------------- #
 # Origin links
 # ---------------------------------------------------------------------- #
@@ -245,7 +273,8 @@ def road_predecessors(links: dict) -> dict[int, set[int]]:
     return roads
 
 
-def trace_to_origin(links: dict, approach: int, max_hops: int = 50) -> int | None:
+def trace_to_origin(links: dict, approach: int, max_hops: int = 50, *,
+                    predecessors: dict[int, set[int]] | None = None) -> int | None:
     """Walk upstream from an approach link to the network entry that feeds it.
 
     Follows road predecessors while each step is unambiguous.  A link fed by
@@ -256,11 +285,13 @@ def trace_to_origin(links: dict, approach: int, max_hops: int = 50) -> int | Non
         links: Output of :func:`rt_vissim.network.read_links`.
         approach: Link number to start from.
         max_hops: Cycle guard.
+        predecessors: Reusable output of :func:`road_predecessors` for this network.
 
     Returns:
         The origin link number, or ``None`` when the walk stopped at a merge.
     """
-    predecessors = road_predecessors(links)
+    if predecessors is None:
+        predecessors = road_predecessors(links)
 
     current = approach
     seen = {current}
@@ -342,10 +373,11 @@ def build_vehicle_inputs(turn_counts: pd.DataFrame, links: dict) -> tuple[list[V
                                  "IntervalStart", "IntervalEnd"], as_index=False)["Count"]
                        .sum())
 
-    # Trace each distinct approach once; the walk is the expensive part.
-    trace_cache: dict[int, int | None] = {}
-    for approach in approach_totals["FromLinkNo_Vissim"].unique():
-        trace_cache[int(approach)] = trace_to_origin(links, int(approach))
+    predecessors = road_predecessors(links)
+    trace_cache = {
+        int(approach): trace_to_origin(links, int(approach), predecessors=predecessors)
+        for approach in approach_totals["FromLinkNo_Vissim"].unique()
+    }
 
     approach_totals["OriginLink"] = approach_totals["FromLinkNo_Vissim"].map(
         lambda a: trace_cache.get(int(a)))

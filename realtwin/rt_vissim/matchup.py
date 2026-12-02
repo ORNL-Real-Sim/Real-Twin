@@ -367,10 +367,21 @@ def _gridsmart_info(path: Path) -> tuple[str | None, str | None, set[str]]:
         row = rows[0]
         for movement, suffix in (("Right", "R"), ("Through", "T"), ("Left", "L")):
             col = movement_columns.get(movement)
-            if col is not None and pd.notna(raw.iloc[row, col]):
-                codes.add(f"{prefix}{suffix}")
-                if suffix == "L":
-                    codes.add(f"{prefix}U")
+            if col is None:
+                continue
+            value = raw.iloc[row, col]
+            if pd.isna(value):
+                continue
+            # Some exports put zeros on an absent leg. Including those directions
+            # can misalign all approach codes at a three-leg junction.
+            try:
+                if float(value) <= 0:
+                    continue
+            except (TypeError, ValueError):
+                pass  # The legacy format can use a text marker for a reported turn.
+            codes.add(f"{prefix}{suffix}")
+            if suffix == "L":
+                codes.add(f"{prefix}U")
     return _header_value("Intersection"), _header_value("Date"), codes
 
 

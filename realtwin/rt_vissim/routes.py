@@ -137,6 +137,7 @@ def decision_position(link_length: float, gap: float) -> tuple[float, list[str]]
 
 def plan_decision_positions(approaches: list[tuple], links: dict,
                             destinations: set[int], gap: float,
+                            demand_approaches: set[int] | None = None,
                             ) -> tuple[dict[tuple, tuple[int, float]], list[str]]:
     """Choose where each approach's decision sits, as far upstream as is legal.
 
@@ -147,21 +148,21 @@ def plan_decision_positions(approaches: list[tuple], links: dict,
 
     So the walk goes back from the approach through the corridor until it reaches
     the link where the upstream routes end, and the decision goes just after that
-    end.  The walk only crosses a link when the connection is unambiguous in both
-    directions -- one way in and one way out -- because at a fork some vehicles
-    would not be heading for this junction at all, and assigning them a route
-    through it would be wrong.
+    end. The walk stops at a merge or fork. It can cross a fork onto a network
+    entry when that entry's vehicle input comes solely from the same approach.
 
     Args:
         approaches: ``(junction_id, from_link)`` pairs.
         links: Output of :func:`rt_vissim.network.read_links_csv`.
         destinations: Links that routes end on.
         gap: Minimum gap from :func:`minimum_gap`.
+        demand_approaches: All approaches in the movement table, including
+            approaches with a single exit. Omit this to stop at every fork.
 
     Returns:
         ``({(junction_id, from_link): (link, position)}, warnings)``.
     """
-    from .demand import road_predecessors  # local: avoids a circular import
+    from .demand import find_origin_links, road_predecessors, trace_to_origin
 
     preds = road_predecessors(links)
     succs: dict[int, set[int]] = {}
@@ -169,22 +170,36 @@ def plan_decision_positions(approaches: list[tuple], links: dict,
         for source in sources:
             succs.setdefault(source, set()).add(target)
 
+    entry_approaches: dict[int, set[int]] = {}
+    if demand_approaches is not None:
+        origins = find_origin_links(links)
+        for approach in demand_approaches | {a for _, a in approaches}:
+            entry = trace_to_origin(links, approach, predecessors=preds)
+            if entry is not None and entry in origins:
+                entry_approaches.setdefault(entry, set()).add(approach)
+
     placements: dict[tuple, tuple[int, float]] = {}
     taken: dict[int, tuple] = {}
     moved = 0
     warnings: list[str] = []
+    past_forks: list[str] = []
 
     for junction_id, from_link in sorted(approaches, key=lambda a: (str(a[0]), a[1])):
         # Walk upstream through the unambiguous corridor, nearest first.
         chain, current = [from_link], from_link
+        fork_entry = None
         while current not in destinations:
             upstream = preds.get(current, set())
             if len(upstream) != 1:
                 break                      # a merge, or the network entry
             nxt = next(iter(upstream))
-            if nxt in chain or succs.get(nxt, set()) != {current}:
-                break                      # a loop, or a fork: not all traffic
-                                           # here is bound for this junction
+            if nxt in chain:
+                break
+            if succs.get(nxt, set()) != {current}:
+                if entry_approaches.get(nxt) == {from_link}:
+                    chain.append(nxt)
+                    fork_entry = nxt
+                break
             chain.append(nxt)
             current = nxt
 
@@ -223,10 +238,15 @@ def plan_decision_positions(approaches: list[tuple], links: dict,
         taken[anchor] = (junction_id, from_link)
         if anchor != from_link:
             moved += 1
+        if anchor == fork_entry:
+            past_forks.append(f"J{junction_id} link {from_link} onto entry {anchor}")
 
     if moved:
         warnings.append(f"{moved} of {len(approaches)} decisions moved upstream of "
                         "their approach, so vehicles are told of the turn earlier.")
+    if past_forks:
+        warnings.append(f"{len(past_forks)} decisions moved past a fork onto an entry "
+                        f"fed only by that approach: {', '.join(past_forks)}.")
     return placements, warnings
 
 

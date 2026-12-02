@@ -2,7 +2,7 @@
 # or string of the name of the demo data, we provide a list of demo data ["chattanooga",]
 demo_data:
 
-input_dir: datasets/example1  # optional, if not provided, the default data will be used
+input_dir: datasets/chicago_roosevelt  # optional, if not provided, the default data will be used
 output_dir:  # optional
 Network:
     NetworkName: chatt  # the name of the network should not have space between words
@@ -54,7 +54,7 @@ Calibration:
                 Shallowford_WB_9_to_15: {start: 0.0, end: 0.5}  # metres along each link
             reference_source:
                 kind: simulated_baseline
-                record: datasets/example1/output/VISSIM/behavior_reference/Shallowford_WB_baseline.json
+                record: datasets/chicago_roosevelt/output/VISSIM/behavior_reference/Shallowford_WB_baseline.json
 
     ga_config:  # generic algorithm configuration
         model_selection: "BaseGA"  #  BaseGA, EliteSingleGA, EliteMultiGA, MultiGA, SingleGA

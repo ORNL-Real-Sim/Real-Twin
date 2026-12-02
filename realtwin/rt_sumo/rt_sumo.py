@@ -25,7 +25,7 @@ from realtwin.func_lib._a_install_simulator.inst_sumo import install_sumo
 
 # input data loading
 from realtwin.func_lib._b_load_inputs.loader_config import load_input_configs
-from realtwin.util_lib.mapping_SUMO_OpenDrive_ID import parse_SUMO_ID, parse_SUMO_to_OpenDrive, parse_SUMO_TLS_ID
+from realtwin.util_lib.mapping_SUMO_OpenDrive_ID import parse_SUMO_TLS_ID
 
 # scenario generation
 # from realtwin.util_lib.download_elevation_tif import download_elevation_tif_by_bbox
@@ -175,9 +175,9 @@ class RealTwinSUMO:
         """ Generate user inputs, such as MatchUp table, Control and Traffic data
 
         Args:
-            incl_sumo_net (str): The path to the updated SUMO network file (.net.xml) provided by the user.
-                If provided, the OpenDrive network will be generated based on this SUMO network.
-                If not provided, the OpenDrive network will be generated based on the vertices from the config file.
+            incl_sumo_net: Optional path to a SUMO network (.net.xml). RealTwin copies
+                this file unchanged and exports OpenDRIVE from the copy. With no
+                supplied network, RealTwin generates it from the configured vertices.
 
         See Also:
             - How to create configuration file
@@ -256,21 +256,9 @@ class RealTwinSUMO:
                     if incl_sumo_net != path_sumo_net:
                         shutil.copy(incl_sumo_net, path_sumo_net)
 
-                    # update opendrive network
-                    self.abstract_scenario.Network.OpenDriveNetwork.OpenDrive_network = [
-                        path_sumo_net, ""]
-
-                    # mapping SUMO to OpenDrive IDs
-                    parse_SUMO_ID(path_sumo_net)
-                    parse_SUMO_to_OpenDrive(path_sumo_net)
-
                     console.print(f"  [dim cyan]:INFO: SUMO network is copied to {path_sumo_net}.\n"
-                                  f"  [dim cyan]:Using updated SUMO network provide by user: {incl_sumo_net} "
-                                  "to generate OpenDrive network.\n", soft_wrap=True, no_wrap=False)
-
-                    # create opendrive net from updated sumo net, and rewrite sumo net based on OpenDrive net
-                    # self.abstract_scenario.create_OpenDrive_network()
-                    # rprint("  [dim cyan]:INFO: OpenDrive network is generated.", end="")
+                                  f"  [dim cyan]:Using supplied SUMO network {incl_sumo_net} "
+                                  "to generate OpenDRIVE.\n", soft_wrap=True, no_wrap=False)
                 else:
                     console.print("  [magenta]:NOTE: incl_sumo_net is not exist or not with .net.xml extension.\n"
                                   "  :Please provide a valid SUMO file with .net.xml extension or leave it empty.",
@@ -281,24 +269,20 @@ class RealTwinSUMO:
                        "to the incl_sumo_net parameter. The path should be a .net.xml file. \n",
                        end="")
 
-            # generate SUMO and OpenDrive network if not exists
+            # Generate the SUMO network from the configured vertices when needed.
             if not os.path.exists(path_sumo_net):
-                # Create original SUMO network from vertices from config file
                 self.abstract_scenario.create_SUMO_network()
 
-                # crate OpenDrive network from SUMO network, and then rewrite sumo network based on OpenDrive network
-                self.abstract_scenario.create_OpenDrive_network()
-
-                rprint("  :INFO: OpenDrive network is generated.\n", end="")
-
-            # create matchup table for user
-            path_matchup = pf.path2linux(Path(self.input_config.get("input_dir")) / "MatchupTable.xlsx")
-
-            # check if sumo net file exists
             if not os.path.exists(path_sumo_net):
                 raise Exception(f"  :Error: SUMO net file does not exist: {path_sumo_net},"
                                 "please check input configuration file and re-run the script."
                                 "For details please refer to the documentation: ")
+
+            self.abstract_scenario.create_OpenDrive_network()
+            rprint("  :INFO: OpenDRIVE network is generated.\n", end="")
+
+            # create matchup table for user
+            path_matchup = pf.path2linux(Path(self.input_config.get("input_dir")) / "MatchupTable.xlsx")
             df_matchup_table = format_junction_bearing(path_sumo_net)
             generate_matchup_table(df_matchup_table, path_matchup)
 

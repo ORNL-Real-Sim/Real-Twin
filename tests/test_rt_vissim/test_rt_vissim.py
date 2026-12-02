@@ -69,6 +69,9 @@ def test_generate_inputs_runs_stages_as_package_modules(
     ]
     expected_network = str(supplied_network) if use_supplied_network else "network.net.xml"
     assert commands[0][commands[0].index("--net") + 1] == expected_network
+    assert commands[0][commands[0].index("--dataset-dir") + 1] == (
+        tmp_path / "input"
+    ).as_posix()
     assert commands[1][commands[1].index("--traffic-dir") + 1] == (
         tmp_path / "input" / "Traffic"
     ).as_posix()
@@ -274,7 +277,10 @@ def test_generate_concrete_scenario_honors_optional_control(
 
 
 @pytest.mark.parametrize("control_flag", [None, True, False])
-def test_prepare_simulation_runs_selected_concrete_network(monkeypatch, tmp_path, control_flag):
+@pytest.mark.parametrize("compare_counts", [False, True])
+def test_prepare_simulation_runs_selected_concrete_network(
+    monkeypatch, tmp_path, control_flag, compare_counts
+):
     """A disabled signal stage must not hand simulation a stale signal network."""
     commands = []
     monkeypatch.setattr(vissim_module, "_run_vissim_stage", commands.append)
@@ -283,6 +289,8 @@ def test_prepare_simulation_runs_selected_concrete_network(monkeypatch, tmp_path
     twin.input_config = {
         "Network": {"NetworkName": "network"},
         "output_dir": str(tmp_path),
+        "input_dir": str(tmp_path / "input"),
+        "Calibration": {"scenario_config": {"sim_start_time": 27000, "sim_end_time": 32400}},
     }
     twin.vissim_module = {"step5": "realtwin.rt_vissim.05_check_run"}
     if control_flag is not None:
@@ -292,10 +300,17 @@ def test_prepare_simulation_runs_selected_concrete_network(monkeypatch, tmp_path
     for suffix in ("demand", "demand_signals"):
         (output / f"network_{suffix}.inpx").write_text("<network/>", encoding="utf-8")
 
-    twin.prepare_simulation()
+    twin.prepare_simulation(compare_counts=compare_counts)
 
     assert commands[0][2] == "realtwin.rt_vissim.05_check_run"
     expected_suffix = "demand" if control_flag is False else "demand_signals"
     assert commands[0][commands[0].index("--inpx") + 1].endswith(
         f"network_{expected_suffix}.inpx")
-    assert commands[0][-2:] == ["--run", "900"]
+    if compare_counts:
+        assert "--compare-counts" in commands[0] and "--run" not in commands[0]
+        assert commands[0][-4:] == ["--start", "27000", "--end", "32400"]
+        assert commands[0][commands[0].index("--traffic-dir") + 1] == (
+            tmp_path / "input" / "Traffic"
+        ).as_posix()
+    else:
+        assert commands[0][-2:] == ["--run", "900"]

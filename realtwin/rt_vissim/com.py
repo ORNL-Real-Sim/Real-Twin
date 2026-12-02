@@ -48,6 +48,10 @@ DEFAULT_PROGIDS = (
     "VISSIM.Vissim",           # whatever registered last
 )
 
+#: The ProgIDs the pipeline is built and checked on.  Starting any other prints
+#: a warning, so a run never moves to another version unnoticed.
+PREFERRED_PROGIDS = ("VISSIM.Vissim-64.2600", "VISSIM.Vissim.2026")
+
 
 class VissimComError(RuntimeError):
     """Raised when a Vissim COM call fails or Vissim is unavailable."""
@@ -157,6 +161,10 @@ class VissimSession:
                 # private instance.
                 self.vissim = win32com.client.DispatchEx(progid)
                 self.progid = progid
+                if len(candidates) > 1 and progid not in PREFERRED_PROGIDS:
+                    print(f"  :WARNING: Using {progid} after Vissim 2026 failed to start. "
+                          "This pipeline is validated against Vissim 2026. "
+                          "Pass --progid to select a version.")
                 break
             except Exception as exc:
                 errors.append(f"{progid}: {exc}")
@@ -164,6 +172,8 @@ class VissimSession:
             detail = "\n    ".join(errors) or "no ProgIDs tried"
             raise VissimComError(
                 "Could not start Vissim over COM. Tried:\n    " + detail
+                + "\n  'Server execution failed' usually means Vissim could not get a "
+                "licence or another instance is still closing; wait and re-run."
                 + "\n  Registered ProgIDs on this machine: "
                 + (", ".join(available_progids()) or "<none>")
             )

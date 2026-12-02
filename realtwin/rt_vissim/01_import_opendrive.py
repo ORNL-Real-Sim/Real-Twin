@@ -49,11 +49,13 @@ import pandas as pd  # noqa: E402
 
 try:
     from realtwin.rt_vissim.com import VissimSession, available_progids  # noqa: E402
+    from realtwin.rt_vissim.dataset import RECORD, write_record  # noqa: E402
     from realtwin.rt_vissim.network import (  # noqa: E402
         DEFAULT_JUNCTION_RADIUS, JUNCTION_SOURCES, extract_network,
         read_opendrive_junction_names)
 except ImportError:
     from rt_vissim.com import VissimSession, available_progids  # noqa: E402
+    from rt_vissim.dataset import RECORD, write_record  # noqa: E402
     from rt_vissim.network import (  # noqa: E402
         DEFAULT_JUNCTION_RADIUS, JUNCTION_SOURCES, extract_network,
         read_opendrive_junction_names)
@@ -147,10 +149,11 @@ def run_netconvert(net_path: Path, xodr_path: Path, *, georeference: bool = True
 def main(argv: list[str] | None = None) -> int:
     """Entry point.  Returns a process exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--net", default="datasets/chattanooga/updated_net/chatt.net.xml",
+    parser.add_argument("--net",
                         help="RealTwin updated SUMO network (.net.xml)")
     parser.add_argument("--name", default="chatt", help="Network name")
     parser.add_argument("--outdir", default="vissim/work/chattanooga", help="Output directory")
+    parser.add_argument("--dataset-dir", help="Dataset containing Traffic and optional Control")
     parser.add_argument("--progid", default=None,
                         help="Vissim COM ProgID (default: newest installed)")
     parser.add_argument("--radius", type=float, default=DEFAULT_JUNCTION_RADIUS,
@@ -173,10 +176,13 @@ def main(argv: list[str] | None = None) -> int:
     inpx_path = outdir / f"{args.name}.inpx"
 
     if not args.skip_netconvert:
-        run_netconvert(Path(args.net).resolve(), xodr_path)
+        source = Path(args.net or "datasets/chattanooga/updated_net/chatt.net.xml")
+        run_netconvert(source.resolve(), xodr_path)
     elif not xodr_path.exists():
         print(f"  :ERROR: --skip-netconvert given but {xodr_path} does not exist.")
         return 1
+    else:
+        source = Path(args.net) if args.net else xodr_path
 
     print(f"  :Vissim ProgIDs available: {', '.join(available_progids()) or '<none>'}")
 
@@ -253,6 +259,13 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  :Wrote {links_csv}")
     print(f"  :Wrote {movements_csv}")
     print(f"  :Wrote {junctions_csv}")
+
+    record = write_record(outdir, source, dataset_dir=args.dataset_dir)
+    if record["dataset"]:
+        print(f"  :Recorded dataset {record['dataset']} in {outdir / RECORD}")
+    else:
+        print("  :Dataset could not be inferred. Pass --traffic-dir and, when "
+              "loading signals, --control-dir to the later stages.")
 
     if args.open_gui:
         open_in_gui(inpx_path)

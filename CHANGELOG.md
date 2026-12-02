@@ -6,6 +6,50 @@ ORNL’s Real-Twin project is a streamlined scenario generation tool that automa
 
 ## Change Log
 
+### 2026-12-02
+
+#### Preserve supplied SUMO networks during OpenDRIVE export
+
+* Use the same OpenDRIVE exporter for supplied and generated SUMO networks in
+  `realtwin/rt_sumo/rt_sumo.py`. The supplied `.net.xml` is copied byte-for-byte,
+  preserving edge and lane IDs for the matchup table.
+* In Miniforge `rt`, all 69 focused tests and all 580 tests in the full suite
+  passed. Python 3.10 syntax and `git diff --check` passed. Ruff reported the
+  same six findings as the original Python file.
+
+#### Sync the Vissim pipeline with the October and November GitHub updates
+
+* Review the four commits after the final October 8 commit. Three modified
+  Python files in `vissim/rt_vissim`. Port the changes to
+  `realtwin/rt_vissim` and wire them into the package's stage commands.
+  The November 12 commit covers standalone diagnostics and documentation
+  outside that package. [GitHub commit range](https://github.com/ORNL-Real-Sim/Real-Twin/compare/fbfe053493ef5f7ce0b8bfbaed91779111ba0030...3885bd1503390bf3518d0dcfc69955d3a9046d06)
+* Bind each build to its dataset with `dataset.json`, honor explicit data
+  directories, and support counts-only runs. Fix GridSmart movement detection
+  on zero-filled legs, move a route decision upstream when its entry feeds
+  just one approach, and retain the local short-link marker rules. Preserve
+  fractional signal timings, assign controller numbers to text INTIDs, infer
+  detectors when placement is missing, and apply US right-of-way rules to
+  eligible imported conflict areas.
+* Add `prepare_simulation(compare_counts=True)` and the stage 5
+  `--compare-counts` option. They report GEH and turn-share gaps and export
+  a movement CSV. Stage 5 uses the prepared model's simulation clock and
+  keeps earlier error logs. Stage 6 shares the dataset binding for
+  turn/inflow calibration.
+* Updated the build and calibration stages plus the supporting modules in
+  `realtwin/rt_vissim`, the Vissim tests in `tests/test_rt_vissim`,
+  `README.md`, and `docs/source/pages/realtwin_generation.rst`.
+* Validation passed 189 focused Vissim, calibration, and configuration tests,
+  Python 3.10 syntax checks, the strict Sphinx HTML build, and `git diff --check`.
+  Ruff reported eight existing findings and zero new findings. The broader
+  offline run had 576 passing tests and one SUMO export failure, which
+  reproduced on the original checkout. The network download tests were excluded.
+* Native Vissim 2026 completed stages 1–5 on an example1 copy using its
+  existing OpenDRIVE file. The run exported 16 movement comparisons, measured
+  964 vehicles entering against 972 expected, and reported 17 lane-change
+  removals. Stage 6 dry-run found eight calibration variables. Additional
+  sites and full-budget native calibration remain unverified for this update.
+
 ### 2026-10-13
 
 #### Refresh the Read the Docs guides and API reference

@@ -78,6 +78,22 @@ def test_matchup_stage_can_skip_synchro_reads(
     assert table.df.loc[0, "Turn_Synchro"] == "NBL"
 
 
+def test_gridsmart_zero_columns_do_not_add_movements(tmp_path):
+    workbook = tmp_path / "counts.xlsx"
+    pd.DataFrame([
+        ["Intersection", "Example", None, None],
+        ["Date", "2026-10-08", None, None],
+        ["Direction", "Right", "Through", "Left"],
+        ["Northbound", 0, 13, 2],
+        ["Eastbound", 0, 0, 0],
+    ]).to_excel(workbook, index=False, header=False)
+
+    intersection, date, movements = matchup._gridsmart_info(workbook)
+
+    assert (intersection, date) == ("Example", "2026-10-08")
+    assert movements == {"NBT", "NBL", "NBU"}
+
+
 @pytest.mark.parametrize("missing_column", ["FromLinkNo_Vissim", "ToLinkNo_Vissim"])
 def test_matchup_rejects_missing_native_link_numbers(tmp_path, movements, missing_column):
     """Relabeling SUMO workbook headers cannot supply native Vissim identities."""

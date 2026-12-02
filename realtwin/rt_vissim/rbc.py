@@ -100,17 +100,11 @@ def build_controller(plan: SignalPlan) -> dict:
 
     vehicle_groups = []
     for group in groups:
-        split = tenths(group.split)
+        # Store each Synchro timing directly in tenths of a second. Rounding
+        # green to whole seconds would shift part of its duration to yellow.
         red_clearance = tenths(group.all_red)
-        # Synchro carries tenths on MaxGreen while the RBC editor writes whole
-        # seconds, so the rounding remainder goes to yellow and the split stays
-        # exact.  Reproducing this is what makes the output identical to a
-        # hand-built controller rather than merely close.
-        max_green = round(group.max_green) * 10
-        yellow = split - max_green - red_clearance
-        if yellow <= 0:  # a plan too tight to round; keep Synchro's own yellow
-            yellow = tenths(group.yellow)
-            max_green = max(0, split - yellow - red_clearance)
+        max_green = tenths(group.max_green)
+        yellow = tenths(group.yellow)
 
         vehicle_groups.append({
             "DualEntry": bool(group.dual_entry),

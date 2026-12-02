@@ -290,9 +290,19 @@ so subsequent stages cannot silently reuse an invalid network/table pair.
 
 Concrete generation creates ``<NetworkName>_demand.inpx`` and, when external
 control is enabled, ``<NetworkName>_demand_signals.inpx``. ``prepare_simulation()``
-runs the appropriate network for 900 seconds. This short run is separate from
-the configured calibration window. Standalone stages use
-``python -m realtwin.rt_vissim.<stage>`` so package imports resolve correctly.
+runs the appropriate network for 900 seconds. Use
+``prepare_simulation(compare_counts=True)`` to run the configured demand window
+and compare observed and simulated vehicle counts and turn shares. The
+``<model>_ingested_vs_simulated.csv`` report is written beside the model. A
+movement without an exclusive counter has blank simulated and GEH fields.
+
+Standalone stages use ``python -m realtwin.rt_vissim.<stage>``. The import stage
+records the source dataset in ``dataset.json`` beside the network. Set
+``--dataset-dir`` when the network lives outside the dataset folder. Explicit
+``--traffic-dir`` and ``--control-dir`` flags take precedence and can be used
+with earlier builds. For standalone count comparison, run
+``05_check_run`` with ``--compare-counts``, ``--matchup``, ``--links``,
+``--inpx``, and the demand window's ``--start`` and ``--end``.
 
 Vissim calibration
 ------------------

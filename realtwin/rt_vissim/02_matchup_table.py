@@ -42,6 +42,7 @@ from openpyxl import load_workbook
 # # The repository root, so the Synchro UTDF parser in realtwin is importable.
 # sys.path.insert(1, str(Path(__file__).resolve().parents[2]))
 
+from realtwin.rt_vissim.dataset import data_dir  # noqa: E402
 from realtwin.rt_vissim.demand import build_turn_counts  # noqa: E402
 from realtwin.rt_vissim.matchup import (  # noqa: E402
     ALL_COLUMNS, MatchupTable, generate_matchup_table, update_matchup_table)
@@ -167,10 +168,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="Movement table written by stage 1")
     parser.add_argument("--outdir", default="vissim/work/chattanooga",
                         help="Where to write MatchupTable.xlsx")
-    parser.add_argument("--traffic-dir", default="datasets/chattanooga/Traffic",
-                        help="Directory holding the GridSmart files")
-    parser.add_argument("--control-dir", default="datasets/chattanooga/Control",
-                        help="Directory holding the Synchro UTDF file")
+    parser.add_argument("--traffic-dir",
+                        help="GridSmart files (default: Traffic recorded by stage 1)")
+    parser.add_argument("--control-dir",
+                        help="Synchro UTDF file (default: Control recorded by stage 1)")
     parser.add_argument("--no-control", action="store_true",
                         help="Skip reading Synchro data and deriving signal columns")
     parser.add_argument("--seed-from", default=None,
@@ -224,6 +225,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  :Using the existing {out_path.name}; anything entered by hand "
               "is kept. Pass --regenerate to rebuild it from the movement table.")
 
+    if not args.no_update:
+        args.traffic_dir = data_dir("traffic", args.traffic_dir, out_path.parent)
+        if not args.no_control:
+            args.control_dir = data_dir("control", args.control_dir, out_path.parent)
+
     if args.seed_from:
         # Stage 1 writes the junction mapping beside the movement table.  Seeding
         # without it matches junction IDs across two different numbering spaces,
@@ -263,7 +269,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     df = update_matchup_table(out_path, traffic_dir=args.traffic_dir,
-                              control_dir=args.control_dir,
+                              control_dir=args.control_dir or "",
                               is_control_data=not args.no_control,
                               preserve_edits=not args.regenerate)
     columns = ["IntersectionName_GridSmart", "Turn_GridSmart"]

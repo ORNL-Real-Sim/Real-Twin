@@ -503,8 +503,15 @@ def counting_sites(links: dict, movements) -> tuple[dict[tuple[int, int], list[i
     return sites, notes
 
 
-def place_counters(session, sites: dict[tuple[int, int], list[int]]) -> dict:
+def place_counters(session, sites: dict[tuple[int, int], list[int]], *,
+                   max_position: float | None = None) -> dict:
     """Put a data collection point on every lane of every site, one measurement per movement.
+
+    Args:
+        session: A started Vissim session.
+        sites: The links or connectors to monitor for each link pair.
+        max_position: Optional upper limit in metres on the midpoint position.
+            Entry counts use a point near the start of the link.
 
     Returns:
         ``{(from, to): DataCollectionMeasurement}`` for :func:`read_counters`.
@@ -515,9 +522,11 @@ def place_counters(session, sites: dict[tuple[int, int], list[int]]) -> dict:
         points: list[str] = []
         for number in site_links:
             link = net.Links.ItemByKey(number)
-            middle = float(link.AttValue("Length2D")) / 2
+            position = float(link.AttValue("Length2D")) / 2
+            if max_position is not None:
+                position = min(position, max_position)
             for lane in link.Lanes.GetAll():
-                point = net.DataCollectionPoints.AddDataCollectionPoint(0, lane, middle)
+                point = net.DataCollectionPoints.AddDataCollectionPoint(0, lane, position)
                 points.append(str(point.AttValue("No")))
         measure = net.DataCollectionMeasurements.AddDataCollectionMeasurement(0)
         measure.SetAttValue("DataCollectionPoints", ",".join(points))

@@ -32,10 +32,8 @@ sum, and the barriers must add to the cycle -- which is what
 :func:`check_plan` tests, and the only check available on a corridor with no
 reference controller to compare against.
 
-**Yellow absorbs the rounding.**  ``MaxGreen`` carries tenths in Synchro
-(6.3 s, 21.9 s) while the RBC editor writes whole seconds, so ``MaxGreen1`` is
-rounded and the remainder goes to yellow, keeping the split exact.  Reproducing
-that is what takes INTID 16 from approximately right to identical.
+Each green, yellow and all-red interval is written directly in tenths of a
+second, preserving Synchro's individual timings.
 """
 
 from __future__ import annotations
@@ -287,8 +285,24 @@ def build_signal_plans(synchro: dict, junctions: dict[str, str], *,
     names = names or {}
     plans: list[SignalPlan] = []
     warnings: list[str] = []
+    # Reserve positive numeric IDs first. Prefer the unpadded ID when two use
+    # the same number, and allocate the remaining controllers in INTID order.
+    intids = {str(value).strip() for value in junctions.values()}
+    sc_numbers: dict[str, int] = {}
+    reserved: set[int] = set()
+    for intid in sorted(intids, key=lambda value: (len(value), value)):
+        number = int(intid) if intid.isdecimal() else 0
+        if number > 0 and number not in reserved:
+            sc_numbers[intid] = number
+            reserved.add(number)
+    next_number = max(reserved, default=0) + 1
+    for intid in sorted(intids - sc_numbers.keys()):
+        sc_numbers[intid] = next_number
+        warnings.append(f"Assigned Vissim controller {next_number} to Synchro INTID {intid}.")
+        next_number += 1
     for junction_id, intid in sorted(junctions.items(), key=lambda kv: str(kv[0])):
         plan, notes = build_signal_plan(synchro, intid, junction_id=junction_id,
+                                        sc_no=sc_numbers.get(str(intid).strip(), 0),
                                         name=names.get(str(junction_id), ""))
         warnings.extend(notes)
         if plan is None:

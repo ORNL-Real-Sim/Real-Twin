@@ -892,8 +892,8 @@ def build_movement_table(links: dict[int, VissimLink],
         links: Output of :func:`read_links`.
         junctions: Output of :func:`derive_junctions`.
         min_legs: Minimum distinct approaches for a group to count as a
-            junction.  Two-leg groups are mid-block link joins, not
-            intersections; SUMO applies the same filter via an exit count.
+            junction. Most two-leg groups are mid-block link joins. SUMO's
+            MatchupTable can retain two-leg groups with a choice of exits.
 
     Returns:
         One row per movement, sorted the way RealTwin sorts its SUMO matchup

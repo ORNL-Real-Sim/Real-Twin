@@ -250,6 +250,7 @@ class RealTwinVISSIM:
 
             # Convert the selected SUMO network and import it into Vissim.
             console.print("\n[bold green]Load the input network")
+            path_input = pf.path2linux(Path(self.input_config["input_dir"]))
 
             cmd = [
                 sys.executable,
@@ -257,14 +258,14 @@ class RealTwinVISSIM:
                 self.vissim_module["step1"],
                 "--net",
                 self.input_config["VISSIM"]["sumo_xml_file"],
+                "--dataset-dir",
+                path_input,
                 "--outdir",
                 pf.path2linux(Path(self.input_config["output_dir"]) / "VISSIM"),
                 "--name",
                 self.input_config["Network"]["NetworkName"]
             ]
             _run_vissim_stage(cmd)
-
-            path_input = pf.path2linux(Path(self.input_config.get("input_dir")))
 
             # check if Control folder exists in the input directory
             path_control = pf.path2linux(Path(path_input) / "Control")
@@ -433,21 +434,39 @@ class RealTwinVISSIM:
 
         console.print("\n[bold green]Concrete Scenario successfully generated.")
 
-    def prepare_simulation(self, **kwargs) -> str:
+    def prepare_simulation(self, *, compare_counts: bool = False, **kwargs) -> str:
+        """Run the preparation check and optionally compare with observed traffic.
 
+        Args:
+            compare_counts: Use the configured scenario window and write a
+                movement-count comparison CSV beside the prepared model.
+        """
         # Generate Scenario
         console.print("[bold green]  :Generating Scenario in VISSIM")
         is_control_data = (self.input_config.get("VISSIM") or {}).get("is_control_data", True)
         network_suffix = "demand_signals" if is_control_data else "demand"
+        output_dir = Path(self.input_config["output_dir"]) / "VISSIM"
+        network_name = self.input_config["Network"]["NetworkName"]
         cmd = [
             sys.executable,
             "-m",
             self.vissim_module["step5"],
             "--inpx",
-            pf.path2linux(Path(self.input_config["output_dir"]) / "VISSIM" / f"{self.input_config['Network']['NetworkName']}_{network_suffix}.inpx"),
-            "--run",
-            "900"
+            pf.path2linux(output_dir / f"{network_name}_{network_suffix}.inpx"),
         ]
+        if compare_counts:
+            scenario = self.input_config["Calibration"]["scenario_config"]
+            cmd.extend([
+                "--compare-counts",
+                "--matchup", pf.path2linux(output_dir / "MatchupTable.xlsx"),
+                "--links", pf.path2linux(output_dir / f"{network_name}_links.csv"),
+                "--traffic-dir", pf.path2linux(Path(self.input_config["input_dir"]) / "Traffic"),
+                # Demand generation uses whole minutes for its time window.
+                "--start", str(scenario["sim_start_time"] // 60 * 60),
+                "--end", str(scenario["sim_end_time"] // 60 * 60),
+            ])
+        else:
+            cmd.extend(["--run", "900"])
         _run_vissim_stage(cmd)
 
         console.print("\n[bold green]VISSIM simulation successfully prepared.")

@@ -64,27 +64,11 @@ from realtwin.rt_vissim.calibrate import (ALGORITHMS, MAX_INFLOW, OBJECTIVES,
 from realtwin.rt_vissim.calibrate_vissim import cali_vissim, validate_bo_settings
 from realtwin.rt_vissim.cali_behavior import (
     BehaviorEvaluator, export_behavior_info, resolve_behavior_config)
-from realtwin.rt_vissim.demand import build_turn_counts
+from realtwin.rt_vissim.dataset import data_dir
+from realtwin.rt_vissim.demand import build_turn_counts, incomplete_count_movements
+from realtwin.rt_vissim.demand import time_to_seconds as clock_to_seconds
 from realtwin.rt_vissim.matchup import MatchupTable
 from realtwin.rt_vissim.network import read_links_csv
-
-
-def clock_to_seconds(text: str) -> int:
-    """Accept a clock time or whole seconds after midnight without truncation."""
-    text = str(text)
-    if ":" in text:
-        parts = [int(part) for part in text.split(":")]
-        if len(parts) not in (2, 3) or not 0 <= parts[1] < 60:
-            raise ValueError(f"Invalid clock time: {text!r}")
-        seconds = parts[2] if len(parts) == 3 else 0
-        if not 0 <= seconds < 60:
-            raise ValueError(f"Invalid clock time: {text!r}")
-        value = float(parts[0] * 3600 + parts[1] * 60 + seconds)
-    else:
-        value = float(text)
-    if not math.isfinite(value) or not value.is_integer() or not 0 <= value <= 86400:
-        raise ValueError(f"Time must be whole seconds between 0 and 86400: {text!r}")
-    return int(value)
 
 
 def load_config(config_path: Path | None) -> dict:
@@ -324,7 +308,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--matchup")
     parser.add_argument("--links")
     parser.add_argument("--movements")
-    parser.add_argument("--traffic-dir")
+    parser.add_argument("--traffic-dir",
+                        help="GridSmart files (default: Traffic recorded by stage 1)")
     parser.add_argument("--start", help="Demand start, HH:MM[:SS] or seconds after midnight")
     parser.add_argument("--end", help="Demand end, HH:MM[:SS] or seconds after midnight")
     parser.add_argument("--algo", choices=ALGORITHMS, default="ga",
@@ -419,12 +404,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "behavior":
         return run_behavior_stage(args, calibration, defaults, net_path,
                                   start, end, resolution, parser)
-    for name in ("matchup", "links", "movements", "traffic_dir"):
+    for name in ("matchup", "links", "movements"):
         if not getattr(args, name):
             parser.error(f"--{name.replace('_', '-')} is required for calibration")
         if not Path(getattr(args, name)).exists():
             print(f"  :{name} not found: {getattr(args, name)}")
             return 1
+    args.traffic_dir = data_dir("traffic", args.traffic_dir, net_path.parent)
+    if not Path(args.traffic_dir).is_dir():
+        print(f"  :Traffic directory not found: {args.traffic_dir}")
+        return 1
     if args.objective not in OBJECTIVES:
         parser.error(f"objective must be one of {OBJECTIVES}")
     try:
@@ -438,15 +427,11 @@ def main(argv: list[str] | None = None) -> int:
     if counts.empty:
         print("  :No observed traffic counts in the configured demand period.")
         return 1
-    for movement, observations in counts.groupby(["FromLinkNo_Vissim", "ToLinkNo_Vissim"]):
-        intervals = (observations[["IntervalStart", "IntervalEnd"]].drop_duplicates()
-                     .sort_values("IntervalStart"))
-        starts, ends = intervals.IntervalStart.tolist(), intervals.IntervalEnd.tolist()
-        if (starts[0] != start or ends[-1] != end
-                or starts[1:] != ends[:-1] or any(last <= first for first, last in zip(starts, ends))):
-            print(f"  :Observed counts for movement {movement} must cover the entire "
-                  f"{start}-{end} simulation window with contiguous complete intervals.")
-            return 1
+    incomplete = incomplete_count_movements(counts, start, end)
+    if incomplete:
+        print(f"  :Observed counts for movement {incomplete[0]} must cover the entire "
+              f"{start}-{end} simulation window with contiguous complete intervals.")
+        return 1
     grouped = counts.groupby(["FromLinkNo_Vissim", "ToLinkNo_Vissim"]).Count.sum()
     counted = {(int(a), int(b)): float(v) for (a, b), v in grouped.items()}
     counted_approaches = {int(a) for a, _b in counted}

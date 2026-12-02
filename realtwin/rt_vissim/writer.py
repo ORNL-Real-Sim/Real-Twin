@@ -170,7 +170,9 @@ def enable_route_lookahead(session) -> int:
 def write_routing_decisions(session, decisions: list[RoutingDecision],
                             sim_start_time: float, links: dict,
                             sim_resolution: int = 10,
-                            combine: bool = True) -> tuple[int, int, list[str]]:
+                            combine: bool = True, *,
+                            demand_approaches: set[int] | None = None
+                            ) -> tuple[int, int, list[str]]:
     """Create one static routing decision per approach, with a route per exit.
 
     All of an approach's intervals share one decision object: Vissim indexes the
@@ -186,8 +188,9 @@ def write_routing_decisions(session, decisions: list[RoutingDecision],
         sim_resolution: Simulation steps per second, for the minimum gap.
         combine: Set ``CombineStaRoutDec`` on every decision, so a vehicle
             passing one already knows the route it will take at the next and can
-            start changing lanes for it.  Off by default: it changes how vehicles
-            behave, not just what is written, so it is the modeller's choice.
+            start changing lanes for it.
+        demand_approaches: Every approach in the movement table, used to
+            identify entries that serve a single approach.
 
     Returns:
         ``(decisions created, routes created, warnings)``.
@@ -210,7 +213,7 @@ def write_routing_decisions(session, decisions: list[RoutingDecision],
 
     destinations = {e for d in decisions for e in d.routes}
     placements, place_warnings = plan_decision_positions(
-        list(by_approach), links, destinations, gap)
+        list(by_approach), links, destinations, gap, demand_approaches)
     warnings.extend(place_warnings)
 
     made_decisions = made_routes = 0
@@ -576,9 +579,7 @@ def write_conflict_areas(session, decisions: dict) -> tuple[int, list[str]]:
             warnings.append(f"Conflict area {conflict_id} could not be set to "
                             f"{status}: {str(exc)[:60]}")
     if applied:
-        warnings.append(f"{applied} conflict areas now have a yielding stream, so "
-                        "permissive turns give way instead of driving through "
-                        "opposing traffic.")
+        warnings.append(f"{applied} conflict areas changed under the US right-of-way rules.")
     return applied, warnings
 
 

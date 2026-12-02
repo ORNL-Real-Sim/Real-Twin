@@ -1,7 +1,8 @@
-[![PyPI version](https://badge.fury.io/py/realtwin.svg)](https://badge.fury.io/py/realtwin)[![Downloads](https://static.pepy.tech/badge/realtwin)](https://pepy.tech/project/realtwin)[![](https://img.shields.io/pypi/wheel/gensim.svg)](https://pypi.org/project/realtwin/)[![](https://img.shields.io/pypi/pyversions/realtwin.svg)](https://www.python.org/)[![](https://readthedocs.org/projects/real-twin/badge/?version=latest)](https://real-twin.readthedocs.io/en/latest/?badge=latest)[![](https://img.shields.io/github/contributors/ORNL-Real-Sim/Real-Twin)](https://img.shields.io/github/contributors/ORNL-Real-Sim/Real-Twin)[![](https://img.shields.io/badge/License-GPL-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.en.html)
+[![PyPI version](https://badge.fury.io/py/realtwin.svg)](https://badge.fury.io/py/realtwin)[![Downloads](https://static.pepy.tech/badge/realtwin)](https://pepy.tech/project/realtwin)[![](https://img.shields.io/pypi/wheel/gensim.svg)](https://pypi.org/project/realtwin/)[![](https://img.shields.io/pypi/pyversions/realtwin.svg)](https://www.python.org/)[![](https://readthedocs.org/projects/real-twin/badge/?version=latest)](https://real-twin.readthedocs.io/en/latest/?badge=latest)[![](https://img.shields.io/github/contributors/ORNL-Real-Sim/Real-Twin)](https://img.shields.io/github/contributors/ORNL-Real-Sim/Real-Twin)[![](https://img.shields.io/badge/License-GPL-blue.svg)](https://www.gnu.org/licenses/gpl-3.0.en.html)<!-- gh-dependents-info-used-by-start --><!-- gh-dependents-info-used-by-end -->
 
 > - [Real-Twin](#real-twin)
 >   - [🔁 Real-Twin: A Unified Simulation Scenario Generation Tool for Mobility Research](#-real-twin-a-unified-simulation-scenario-generation-tool-for-mobility-research)
+>     - [✨ Key Features](#-key-features)
 >   - [Installation](#installation)
 >   - [Documentation](#documentation)
 >   - [Quick Example](#quick-example)
@@ -14,8 +15,6 @@
 ## 🔁 Real-Twin: A Unified Simulation Scenario Generation Tool for Mobility Research
 
 **Real-Twin** is a unified, **simulation platform-agnostic scenario generation tool** designed to streamline and standardize the evaluation of emerging mobility technologies. It provides an end-to-end framework that includes robust workflows, integrated tools, and comprehensive metrics to generate, calibrate, and benchmark microscopic traffic simulation scenarios across multiple platforms.
-
-> This is the v0.2.0 release candidate (v0.2.0rc1); the official v0.2.0 release is coming soon.
 
 ### ✨ Key Features
 
@@ -212,16 +211,15 @@ when turn/inflow calibration has not been run.
 Shared settings belong under `Calibration.bo_config` in the YAML configuration.
 Per-stage overrides above merge with these shared settings.
 
-
-| Setting           | Default | Meaning                                                                                      |
-| ------------------- | --------- | ---------------------------------------------------------------------------------------------- |
-| `kernel_type`     | `RBF`   | `RBF`, `Matern`, `RationalQuadratic`, `ExpSineSquared`, or `Combined` (RBF plus white noise) |
-| `target`          | `0`     | Desired minimum fitness                                                                      |
-| `tolerance`       | `3`     | Stop when best fitness is at most `target + tolerance`                                       |
-| `random_points`   | `4000`  | Candidate pool size; at least `max_evaluations`                                              |
-| `max_evaluations` | `100`   | Objective evaluations per run, including initialization                                      |
-| `total_run`       | `1`     | Independent runs, from 1 through 1000                                                        |
-| `seed`            | `812`   | Run seeds are `seed`, `seed + 1`, and so on                                                  |
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `kernel_type` | `RBF` | `RBF`, `Matern`, `RationalQuadratic`, `ExpSineSquared`, or `Combined` (RBF plus white noise) |
+| `target` | `0` | Desired minimum fitness |
+| `tolerance` | `3` | Stop when best fitness is at most `target + tolerance` |
+| `random_points` | `4000` | Candidate pool size; at least `max_evaluations` |
+| `max_evaluations` | `100` | Objective evaluations per run, including initialization |
+| `total_run` | `1` | Independent runs, from 1 through 1000 |
+| `seed` | `812` | Run seeds are `seed`, `seed + 1`, and so on |
 
 The periodic kernel uses one fixed period per parameter, equal to that parameter's
 bound span. Its covariance supports multiple parameters.
@@ -333,6 +331,21 @@ Aimsun's [`_console.py`](realtwin/rt_aimsun/_console.py) owns subprocess output
 capture. Both Aimsun calibration modules still expose `run_aconsole` for existing
 callers. The calibration regression tests cover stage independence, default
 algorithms, override precedence, best-candidate application, and output exports.
+
+### Vissim run checks
+
+Vissim's import stage writes `<output_dir>/VISSIM/dataset.json`. Standalone
+stages use this record to find the site's `Traffic` and `Control` folders.
+Use `--dataset-dir` at import to select the dataset root, or pass
+`--traffic-dir` and `--control-dir` directly to the stages that read them.
+For a build that predates the record, pass the directories explicitly.
+
+After concrete generation, run `twin.prepare_simulation(compare_counts=True)`
+to compare the configured demand window with the observed GridSmart counts in
+the Vissim matchup table. The run reports volume agreement by movement and
+approach, GEH, and turn-share gaps. It saves
+`<model>_ingested_vs_simulated.csv` beside the model. Blank simulated and GEH
+cells indicate movements without an exclusive counter site.
 
 ### Vissim calibration
 

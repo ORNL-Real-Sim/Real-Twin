@@ -37,8 +37,9 @@ from pathlib import Path
 
 from realtwin.rt_vissim.com import VissimSession  # noqa: E402
 from realtwin.rt_vissim.conflicts import (degenerate_uturn_paths,  # noqa: E402
-                                 link_turns, plan_conflicts)
+                                         link_turns, major_roads, plan_conflicts)
 from realtwin.rt_vissim.conflicts import summarise as summarise_conflicts  # noqa: E402
+from realtwin.rt_vissim.dataset import data_dir  # noqa: E402
 from realtwin.rt_vissim.heads import (build_detectors, build_lane_control,  # noqa: E402
                              build_signal_heads, check_coverage, rtor_allowed,
                              summarise as summarise_placement)
@@ -71,8 +72,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="MatchupTable written by stage 2")
     parser.add_argument("--links", default="vissim/work/chattanooga/chatt_links.csv",
                         help="Link table written by stage 1")
-    parser.add_argument("--control-dir", default="datasets/example1/Control",
-                        help="Directory holding the Synchro UTDF file")
+    parser.add_argument("--control-dir",
+                        help="Synchro UTDF file (default: Control recorded by stage 1)")
     parser.add_argument("--out", default=None,
                         help="Output .inpx (default: <name>_signals.inpx)")
     parser.add_argument("--progid", default=None, help="Pin a Vissim COM ProgID")
@@ -82,8 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--movements", default="vissim/work/chattanooga/chatt_movements.csv",
                         help="Movement table written by stage 1, for conflict areas")
     parser.add_argument("--no-conflicts", action="store_true",
-                        help="Leave the conflict areas as Vissim detected them, so "
-                             "permissive turns do not yield")
+                        help="Keep the conflict areas as Vissim imported them")
     parser.add_argument("--no-rtor", action="store_true",
                         help="Skip the right-turn-on-red stop signs")
     parser.add_argument("--no-heads", action="store_true",
@@ -120,7 +120,8 @@ def main(argv: list[str] | None = None) -> int:
               "(no Turn_Synchro codes); nothing to do.")
         return 1
 
-    utdf = Path(args.control_dir) / matchup.synchro_file()
+    control_dir = data_dir("control", args.control_dir, inpx_path.parent)
+    utdf = Path(control_dir) / matchup.synchro_file()
     if not utdf.exists():
         print(f"  :Synchro file not found: {utdf}")
         return 1
@@ -207,10 +208,11 @@ def main(argv: list[str] | None = None) -> int:
 
         if not args.no_conflicts and Path(args.movements).exists():
             pairs = read_conflict_areas(session)
-            owners = link_turns(pd.read_csv(args.movements), links)
             moves = pd.read_csv(args.movements)
             decisions, notes = plan_conflicts(
-                pairs, owners, degenerate_uturn_paths(links, moves))
+                pairs, link_turns(moves, links), degenerate_uturn_paths(links, moves),
+                major=major_roads(moves, links, signalised=junctions),
+                links=links, signalised=junctions)
             print(f"  :Conflicts: {summarise_conflicts(decisions, pairs)}")
             for note in notes:
                 print(f"  :{note}")

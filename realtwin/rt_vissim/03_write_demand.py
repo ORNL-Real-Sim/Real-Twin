@@ -36,17 +36,13 @@ from pathlib import Path
 import pandas as pd  # noqa: E402
 
 from realtwin.rt_vissim.com import VissimSession  # noqa: E402
+from realtwin.rt_vissim.dataset import data_dir  # noqa: E402
 from realtwin.rt_vissim.demand import build_demand, build_turn_counts  # noqa: E402
+from realtwin.rt_vissim.demand import time_to_seconds as clock_to_seconds  # noqa: E402
 from realtwin.rt_vissim.matchup import MatchupTable  # noqa: E402
 from realtwin.rt_vissim.network import read_links_csv  # noqa: E402
 from realtwin.rt_vissim.routes import build_integrated_decisions, summarise  # noqa: E402
 from realtwin.rt_vissim.writer import write_routing_decisions, write_vehicle_inputs  # noqa: E402
-
-
-def clock_to_seconds(text: str) -> float:
-    """Convert ``"HH:MM"`` to seconds after midnight."""
-    hour, minute = (int(part) for part in text.split(":"))
-    return hour * 3600 + minute * 60
 
 
 def open_in_gui(inpx_path: Path) -> bool:
@@ -69,8 +65,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="MatchupTable written by stage 2")
     parser.add_argument("--links", default="vissim/work/chattanooga/chatt_links.csv",
                         help="Link table written by stage 1")
-    parser.add_argument("--traffic-dir", default="datasets/chattanooga/Traffic",
-                        help="Directory holding the GridSmart files")
+    parser.add_argument("--traffic-dir",
+                        help="GridSmart files (default: Traffic recorded by stage 1)")
     parser.add_argument("--out", default=None,
                         help="Output .inpx (default: <name>_demand.inpx, or "
                              "<name>_demand_separate.inpx with "
@@ -100,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  :{label} not found: {path}")
             return 1
 
+    args.traffic_dir = data_dir("traffic", args.traffic_dir, inpx_path.parent)
     start_time, end_time = clock_to_seconds(args.start), clock_to_seconds(args.end)
     # Combining is the default: a vehicle that only learns its turn on reaching
     # a short approach cannot reach the turn lane in time, and Vissim deletes
@@ -155,7 +152,8 @@ def main(argv: list[str] | None = None) -> int:
         if integrated:
             n_dec, n_routes, route_warnings = write_routing_decisions(
                 session, integrated, start_time, links,
-                combine=not args.no_combine_routes)
+                combine=not args.no_combine_routes,
+                demand_approaches=set(movements["FromLinkNo_Vissim"].astype(int)))
             for warning in route_warnings:
                 print(f"  :{warning}")
             print(f"  :Created {n_dec} routing decisions, {n_routes} routes")
